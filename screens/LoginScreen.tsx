@@ -1,11 +1,8 @@
 import React, { useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Image, Alert } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-// import * as Location from "expo-location";
 import Icon from 'react-native-vector-icons/FontAwesome';
+import { API_URL } from '@env';
 import AsyncStorage from "@react-native-async-storage/async-storage";
-
-// const API_URL = "https://669260ab346eeafcf46cb7b2.mockapi.io/loginData";
 
 const LoginScreen = ({ navigation }: any) => {
   const [email, setEmail] = useState("");
@@ -13,52 +10,52 @@ const LoginScreen = ({ navigation }: any) => {
 
   const handleLogin = async () => {
     try {
-    //   const response = await fetch(API_URL);
-    //   const users = await response.json();
-    //   const user = users.find((u: any) => u.username === email && u.password === password);
+      const response = await fetch(`${API_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
 
-    //   if (!user) {
-    //     Alert.alert("Error", "Invalid email or password");
-    //     return;
-    //   }
+      const data = await response.json();
 
-    //Thay vì lấy user từ API, giả sử user mặc định là email đã nhập
-    const user = { username: email, id: "1", location: [] };
+      if (!response.ok) {
+        Alert.alert("Login Failed", data.message || "Email hoặc mật khẩu không đúng");
+        return;
+      }
 
-    // Lưu username vào AsyncStorage
-    await AsyncStorage.setItem("currentUser", user.username);
+      // Lưu các thông tin user vào AsyncStorage
+      await AsyncStorage.setItem('userId', data._id);
+      await AsyncStorage.setItem('userName', data.username);
+      await AsyncStorage.setItem('userAvatar', data.avatar || '');
+      await AsyncStorage.setItem('token', data.token);
 
-      // Yêu cầu quyền lấy vị trí
-    //   const { status } = await Location.requestForegroundPermissionsAsync();
-    //   if (status !== "granted") {
-    //     Alert.alert("Permission Denied", "Please enable location permissions.");
-    //     return;
-    //   }
+      if (data.role === "Booking Staff" && data.restaurantId) {
+        // 🔧 FIX: Handle different restaurantId formats
+        const restaurantIdValue = typeof data.restaurantId === 'object'
+          ? data.restaurantId.$oid || data.restaurantId._id || data.restaurantId
+          : data.restaurantId;
 
-    //   // Lấy vị trí hiện tại
-    //   const location = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }).catch(() => null);
-    //   if (!location) return;
+        if (restaurantIdValue) {
+          await AsyncStorage.setItem('restaurantId', restaurantIdValue);
+        } else {
+          console.warn('⚠️ [LOGIN] Could not extract restaurantId value');
+        }
 
-    //   // Chuẩn bị object vị trí mới
-    //   const newLocation = {
-    //     latitude: location.coords.latitude,
-    //     longitude: location.coords.longitude,
-    //     timestamp: new Date().toISOString(),
-    //   };
+        // ✅ FIX: Lưu staffId cho Booking Staff
+        await AsyncStorage.setItem('staffId', data._id);
+      }
 
-    //   // Cập nhật lịch sử vị trí lên API
-    //   await fetch(`${API_URL}/${user.id}`, {
-    //     method: "PUT",
-    //     headers: { "Content-Type": "application/json" },
-    //     body: JSON.stringify({
-    //       location: Array.isArray(user.location) ? [...user.location, newLocation] : [newLocation],
-    //     }),
-    //   });
-
-      navigation.replace("Loading");
+      // Điều hướng dựa vào role
+      if (data.role === "Super Admin") {
+        navigation.replace("AdminTabs");
+      } else if (data.role === "Booking Staff") {
+        navigation.replace("BookingStaffTabs");
+      } else {
+        navigation.replace("CustomerTabs");
+      }
     } catch (error) {
       console.error("Login Error:", error);
-      Alert.alert("Error", "Something went wrong");
+      Alert.alert("Error", "Đã có lỗi xảy ra, vui lòng thử lại.");
     }
   };
 
@@ -66,7 +63,6 @@ const LoginScreen = ({ navigation }: any) => {
   return (
     <View style={styles.container}>
       <Image source={require("../assets/login.jpg")} style={styles.image} />
-      {/* <LinearGradient colors={["rgba(251, 211, 233, 0.4)", "rgba(245, 167, 184, 0.4)"]} style={styles.overlay} /> */}
       <View style={styles.welcomeText}>
         <Text style={styles.welcomeTextContent}>HI! WELCOME</Text>
         <Text style={styles.welcomeContent}>We are happy to see you again!</Text>

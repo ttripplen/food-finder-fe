@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -8,98 +8,157 @@ import {
   Image,
   FlatList,
   TouchableOpacity,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Icon from 'react-native-vector-icons/FontAwesome';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { API_URL } from '@env';
 
-const deals = [
-  {
-    id: '1',
-    title: 'Brew & Bean Cafe',
-    event: 'Happy Hour',
-    discount: '-30%',
-    image: require('../assets/loading.png'),
-  },
-  {
-    id: '2',
-    title: 'Spicy Spoon Bistro',
-    event: 'Lunch Deal',
-    discount: '-30%',
-    image: require('../assets/loading.png'),
-  },
-  {
-    id: '3',
-    title: 'Palm Tree Coffee',
-    event: 'Weekend Special',
-    discount: '-30%',
-    image: require('../assets/loading.png'),
-  },
-];
+interface Restaurant {
+  _id: string;
+  name: string;
+  area: string;
+  type: 'cafe' | 'restaurant';
+  status: 'visible' | 'hidden';
+  image: string;
+  description: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  createdDate: string;
+  open: string;
+  rating: number;
+  reviewCount: number;
+}
 
-const restaurants = [
-  {
-    id: '1',
-    name: 'Sunny Side Café',
-    address: '123 Morning St, Sunrise City',
-    open: 'Opens at 8:00 AM',
-    rating: '4.8',
-    distance: '2.3km',
-    time: '25 minutes',
-    image: require('../assets/loading.png'),
-  },
-  {
-    id: '2',
-    name: 'The Spicy Grill',
-    address: '45 Pepper Lane, Downtown',
-    open: 'Opens at 8:00 AM',
-    rating: '4.5',
-    distance: '3.2km',
-    time: '27 minutes',
-    image: require('../assets/loading.png'),
-  },
-  {
-    id: '3',
-    name: 'Bamboo Noodle House',
-    address: '89 Lotus Ave, River District',
-    open: 'Opens at 8:00 AM',
-    rating: '4.5',
-    distance: '3.2km',
-    time: '27 minutes',
-    image: require('../assets/loading.png'),
-  },
-];
-const topRatedPlaces = [
-  {
-    id: '1',
-    title: 'Pastel iced donuts',
-    time: '30 Mins',
-    author: 'heather ford',
-    rating: 5,
-    reviews: 1567,
-    image: require('../assets/loading.png'),
-  },
-  {
-    id: '2',
-    title: 'Berry Smoothie',
-    time: '20 Mins',
-    author: 'jane smith',
-    rating: 4,
-    reviews: 832,
-    image: require('../assets/loading.png'),
-  },
-];
+import { useNavigation } from '@react-navigation/native';
+import { StackNavigationProp } from '@react-navigation/stack';
+
+export type RootStackParamList = {
+  Login: undefined;
+  Register: undefined;
+  Loading: undefined;
+  CustomerTabs: undefined;
+  AdminTabs: undefined;
+  Review: undefined;
+  Feedback: undefined;
+  Edit: undefined;
+  Details: { restaurant: Restaurant };
+};
+
+type NavigationProp = StackNavigationProp<RootStackParamList, 'CustomerTabs'>;
+
 
 const HomeScreen = () => {
+  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [loading, setLoading] = useState(true);
+  const navigation = useNavigation<NavigationProp>();
+  const [topRated, setTopRated] = useState<Restaurant[]>([]);
+  const [user, setUser] = useState({
+    username: '',
+  });
+
+  const areas = [
+    "All",
+    "Quận 1",
+    "Quận 2",
+    "Quận 3",
+    "Quận 4",
+    "Quận 5",
+    "Quận 6",
+    "Quận 7",
+    "Quận 8",
+    "Quận 11",
+    "Quận 10",
+    "Quận 12",
+    "Phú Nhuận",
+    "Bình Thạnh",
+    "Gò Vấp",
+    "Tân Bình",
+    "Thủ Đức",
+    "Bình Tân",
+    "Tân Phú",
+  ];
+
+  const [selectedArea, setSelectedArea] = useState('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeTab, setActiveTab] = useState<'restaurant' | 'cafe'>('restaurant');
+  const filteredRestaurants = restaurants.filter((r) => {
+    const matchType = r.type === activeTab;
+    const matchArea = selectedArea === 'All' || r.area === selectedArea;
+    const matchSearch = r.name.toLowerCase().includes(searchQuery.toLowerCase());
+
+    return matchType && matchArea && matchSearch;
+  });
+
+  useEffect(() => {
+    const fetchUser = async () => {
+      const id = await AsyncStorage.getItem('userId');
+      if (!id) return;
+
+      try {
+        const res = await fetch(`${API_URL}/api/user/get-profile/${id}`);
+        const data = await res.json();
+
+        if (res.ok) {
+          setUser({
+            username: data.username || '',
+          });
+        } else {
+          Alert.alert("Lỗi", data.message || "Không thể lấy dữ liệu người dùng");
+        }
+      } catch (err) {
+        console.error("Lỗi khi lấy dữ liệu người dùng:", err);
+      }
+    };
+
+    fetchUser();
+  }, []);
+
+  useEffect(() => {
+    const fetchRestaurants = async () => {
+      try {
+        const res = await fetch(`${API_URL}/api/restaurants`);
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          setRestaurants(data);
+        } else {
+          console.warn("❌ API không trả về mảng");
+        }
+      } catch (error) {
+        console.error("❌ Lỗi khi fetch restaurant:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchRestaurants();
+  }, []);
+
+  useEffect(() => {
+    const fetchTopRated = async () => {
+      try {
+        const res = await fetch(`${API_URL}/api/restaurants/top-rated`);
+        const data = await res.json();
+        setTopRated(data);
+      } catch (err) {
+        console.error("❌ Lỗi fetch top rated:", err);
+      }
+    };
+
+    fetchTopRated();
+  }, []);
+
+
   return (
     <ScrollView style={styles.container}>
       <View style={styles.locationSearch}>
         <View style={styles.locationHeader}>
           <View>
-            <Text style={styles.locationTitle}>Location</Text>
+            <Text style={styles.locationTitle}>Hi, {user.username} 👋</Text>
             <View style={styles.locationRow}>
-              <Ionicons name="location-sharp" size={20} color="#fff" />
-              <Text style={styles.locationText}>New York, USA</Text>
-              <Ionicons name="chevron-down" size={20} color="#fff" />
+              <Text style={styles.locationText}>Hôm nay bạn muốn đi đâu? </Text>
             </View>
           </View>
           <TouchableOpacity style={styles.bellButton}>
@@ -109,7 +168,12 @@ const HomeScreen = () => {
         <View style={styles.searchRow}>
           <View style={styles.searchBox}>
             <Ionicons name="search" size={20} color="#3971b8" />
-            <TextInput placeholder="Search" style={styles.input} />
+            <TextInput
+              placeholder="Tìm kiếm"
+              style={styles.input}
+              value={searchQuery}
+              onChangeText={(text) => setSearchQuery(text)}
+            />
           </View>
           <TouchableOpacity style={styles.customIconButton}>
             <Ionicons name="options-outline" size={22} color="#3971b8" />
@@ -118,114 +182,126 @@ const HomeScreen = () => {
       </View>
 
       <View style={styles.content}>
-        <Text style={styles.sectionTitle}>Special Offers</Text>
+        <Text style={styles.sectionTitle}>Ưu đãi đặt biệt</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bannerScroll}>
-          <Image source={require('../assets/loading.png')} style={styles.banner} />
-          <Image source={require('../assets/loading.png')} style={styles.banner} />
-          <Image source={require('../assets/loading.png')} style={styles.banner} />
+          <Image source={require('../assets/special1.png')} style={styles.banner} />
+          <Image source={require('../assets/special2.png')} style={styles.banner} />
+          <Image source={require('../assets/special3.png')} style={styles.banner} />
         </ScrollView>
 
-        <Text style={styles.sectionTitle}>🔥 Hot Deal</Text>
-        <View style={styles.dealSection}>
-          {Array.from({ length: Math.ceil(deals.length / 3) }, (_, i) => {
-            const startIndex = i * 3;
-            const bigItem = deals[startIndex];
-            const smallItems = deals.slice(startIndex + 1, startIndex + 3);
-
-            return (
-              <View key={i} style={{ flexDirection: 'row' }}>
-                <View style={{ flex: 1.5, marginRight: 8 }}>
-                  {bigItem && (
-                    <View style={styles.dealCard}>
-                      <View style={styles.discountBadge}>
-                        <Text style={styles.dealDiscount}>{bigItem.discount}</Text>
-                      </View>
-                      <Image source={bigItem.image} style={{ width: '100%', height: 240, borderRadius: 8 }} resizeMode="cover" />
-                      <View style={{ padding: 10 }}>
-                        <Text style={styles.dealTitle}>{bigItem.title}</Text>
-                        <View style={styles.priceRow}>
-                          <Text style={styles.dealPrice}>{bigItem.event}</Text>
-                        </View>
-                      </View>
-
-                    </View>
-                  )}
-                </View>
-
-                <View style={{ flex: 2, justifyContent: 'space-between' }}>
-                  {smallItems.map((item) => (
-                    <View key={item.id} style={styles.dealCard}>
-                      <View style={styles.discountBadge}>
-                        <Text style={styles.dealDiscount}>{item.discount}</Text>
-                      </View>
-                      <Image source={item.image} style={{ width: '100%', height: 100, borderRadius: 8 }} resizeMode="cover" />
-                      <Text style={styles.dealTitle}>{item.title}</Text>
-                      <View style={styles.priceRow}>
-                        <Text style={styles.dealPrice}>{item.event}</Text>
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            );
-          })}
-        </View>
         {/* Rating */}
         <View>
-          <Text style={styles.sectionTitle}>🏆  Top Rated Places</Text>
+          <Text style={styles.sectionTitle}>🏆  Địa điểm được đánh giá cao</Text>
           <FlatList
-            data={topRatedPlaces}
-            keyExtractor={(item) => item.id}
+            data={topRated}
+            keyExtractor={(item) => item._id}
             horizontal
             showsHorizontalScrollIndicator={false}
             renderItem={({ item }) => (
-              <View style={styles.ratingSection}>
-                <Image source={item.image} style={styles.image} />
-                <View style={styles.cardContent}>
-                  <Text style={styles.category}>Trending Places</Text>
-                  <View style={styles.row}>
-                    <Text style={styles.title}>{item.title}</Text>
-                    <Text style={styles.time}>{item.time}</Text>
-                  </View>
-                  <Text style={styles.author}>by {item.author}</Text>
-                  <View style={styles.row}>
-                    <View style={styles.stars}>
-                      {Array.from({ length: 5 }).map((_, i) => (
-                        <Icon
-                          key={i}
-                          name="star"
-                          size={14}
-                          color={i < item.rating ? '#f7c844' : '#ddd'}
-                          style={{ marginRight: 2 }}
-                        />
-                      ))}
+              <TouchableOpacity
+                onPress={() => navigation.navigate("Details", { restaurant: item })}
+              >
+                <View style={styles.ratingSection}>
+                  <Image source={{ uri: item.image }} style={styles.image} />
+                  <View style={styles.cardContent}>
+                    <Text style={styles.category}>Trending Places</Text>
+                    <View style={styles.row}>
+                      <Text style={styles.title}>{item.name}</Text>
                     </View>
-                    <View style={styles.reviewBox}>
-                      <Icon name="user" size={12} color="#aaa" />
-                      <Text style={styles.reviewText}> {item.reviews}</Text>
+                    <Text style={styles.author}>in {item.area}</Text>
+                    <View style={styles.row}>
+                      <View style={styles.stars}>
+                        {Array.from({ length: 5 }).map((_, i) => (
+                          <Icon
+                            key={i}
+                            name="star"
+                            size={14}
+                            color={i < item.rating ? '#f7c844' : '#ddd'}
+                            style={{ marginRight: 2 }}
+                          />
+                        ))}
+                      </View>
+                      <View style={styles.reviewBox}>
+                        <Icon name="user" size={12} color="#aaa" />
+                        <Text style={styles.reviewText}> {item.reviewCount}</Text>
+                      </View>
                     </View>
                   </View>
                 </View>
-              </View>
+              </TouchableOpacity>
             )}
           />
         </View>
 
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 20 }}>
+          {areas.map((area) => (
+            <TouchableOpacity
+              key={area}
+              onPress={() => setSelectedArea(area)}
+              style={{
+                paddingHorizontal: 14,
+                paddingVertical: 8,
+                backgroundColor: selectedArea === area ? '#3971b8' : '#eee',
+                borderRadius: 20,
+                marginRight: 8,
+              }}
+            >
+              <Text style={{ color: selectedArea === area ? '#fff' : '#333', fontWeight: '600' }}>
+                {area}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+        <View style={styles.improvedTabContainer}>
+          <TouchableOpacity
+            style={[
+              styles.improvedTabButton,
+              activeTab === 'restaurant' && styles.improvedActiveTabButton,
+            ]}
+            onPress={() => setActiveTab('restaurant')}
+          >
+            <Text style={[
+              styles.improvedTabText,
+              activeTab === 'restaurant' && styles.improvedActiveTabText
+            ]}>
+              Nhà hàng
+            </Text>
+          </TouchableOpacity>
 
-        {/* List */}
-        <Text style={styles.sectionTitle}> Places Near You </Text>
-        {restaurants.map((item) => (
-          <View key={item.id} style={styles.restaurantCard}>
-            <Image source={item.image} style={styles.restaurantImage} />
+          <TouchableOpacity
+            style={[
+              styles.improvedTabButton,
+              activeTab === 'cafe' && styles.improvedActiveTabButton,
+            ]}
+            onPress={() => setActiveTab('cafe')}
+          >
+            <Text style={[
+              styles.improvedTabText,
+              activeTab === 'cafe' && styles.improvedActiveTabText
+            ]}>
+              Quán coffee
+            </Text>
+          </TouchableOpacity>
+        </View>
+        {filteredRestaurants.map((item) => (
+          <TouchableOpacity
+            key={item._id}
+            style={styles.restaurantCard}
+            onPress={() => navigation.navigate('Details', { restaurant: item })}
+          >
+            <Image
+              source={item.image ? { uri: item.image } : require('../assets/loading.png')}
+              style={styles.restaurantImage}
+            />
             <View style={styles.restaurantInfo}>
               <Text style={styles.restaurantName}>{item.name}</Text>
               <Text style={styles.restaurantDetail}>{item.address}</Text>
               <Text style={styles.restaurantDetail}>{item.open}</Text>
               <Text style={styles.restaurantDetail}>
-                ⭐ {item.rating} · 📍 {item.distance} · ⏱️ {item.time}
+                ⭐ {item.rating} · 📍 {item.reviewCount}
               </Text>
             </View>
-          </View>
+          </TouchableOpacity>
         ))}
       </View>
     </ScrollView>
@@ -284,8 +360,6 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '500',
     fontSize: 14,
-    paddingLeft: 5,
-    paddingRight: 5,
   },
   searchBox: {
     flexDirection: 'row',
@@ -298,7 +372,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    color: '#a8b874',
+    color: '#3971b8',
   },
   bellButton: {
     backgroundColor: '#f8eba8',
@@ -329,6 +403,12 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     fontSize: 18,
     marginTop: 20,
+    marginBottom: 8,
+    color: "#3971b8"
+  },
+  titlePlace: {
+    fontWeight: 'bold',
+    fontSize: 18,
     marginBottom: 8,
     color: "#3971b8"
   },
@@ -402,6 +482,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   restaurantName: {
+    color: '#3971b8',
     fontWeight: 'bold',
     fontSize: 16,
   },
@@ -473,10 +554,87 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#666',
   },
+  improvedTabContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    marginVertical: 16,
+    marginHorizontal: 20,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 30,
+    padding: 4,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
+
+  improvedTabButton: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+  },
+
+  improvedActiveTabButton: {
+    backgroundColor: '#3971b8',
+    shadowColor: '#3971b8',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 8,
+  },
+
+  improvedTabText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#666666',
+  },
+
+  improvedActiveTabText: {
+    color: '#ffffff',
+    fontWeight: '700',
+  },
+
+  gradientTabContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    marginVertical: 16,
+    marginHorizontal: 20,
+    backgroundColor: '#ffffff',
+    borderRadius: 30,
+    padding: 6,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+
+  gradientTabButton: {
+    flex: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  gradientActiveTab: {
+    backgroundColor: 'linear-gradient(135deg, #3971b8 0%, #2c5aa0 100%)',
+  }
+
 });
 // #c8d69b Tea Green
 // #a8b874
 // #f6e6a5 Vanilla
+//rgb(249, 242, 207)
 // #f8eba8
 // #3971b8 Celtic Blue
 // #fbfcee Ivory

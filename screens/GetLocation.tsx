@@ -10,144 +10,170 @@ import {
     TouchableOpacity,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Icon from 'react-native-vector-icons/FontAwesome';
-
-const restaurants = [
-    {
-        id: '1',
-        name: 'Sunny Side Café',
-        address: '123 Morning St, Sunrise City',
-        open: 'Opens at 8:00 AM',
-        rating: '4.8',
-        distance: '2.3km',
-        time: '25 minutes',
-        image: require('../assets/loading.png'),
-        history: '20.05.2025',
-    },
-    {
-        id: '2',
-        name: 'The Spicy Grill',
-        address: '45 Pepper Lane, Downtown',
-        open: 'Opens at 8:00 AM',
-        rating: '4.5',
-        distance: '3.2km',
-        time: '27 minutes',
-        image: require('../assets/loading.png'),
-        history: '20.05.2025',
-    },
-    {
-        id: '3',
-        name: 'Bamboo Noodle House',
-        address: '89 Lotus Ave, River District',
-        open: 'Opens at 8:00 AM',
-        rating: '4.5',
-        distance: '3.2km',
-        time: '27 minutes',
-        image: require('../assets/loading.png'),
-        history: '20.05.2025',
-    },
-    {
-        id: '4',
-        name: 'Sunny Side Café',
-        address: '123 Morning St, Sunrise City',
-        open: 'Opens at 8:00 AM',
-        rating: '4.8',
-        distance: '2.3km',
-        time: '25 minutes',
-        image: require('../assets/loading.png'),
-        history: '22.05.2025',
-    },
-    {
-        id: '5',
-        name: 'The Spicy Grill',
-        address: '45 Pepper Lane, Downtown',
-        open: 'Opens at 8:00 AM',
-        rating: '4.5',
-        distance: '3.2km',
-        time: '27 minutes',
-        image: require('../assets/loading.png'),
-        history: '24.05.2025',
-    },
-    {
-        id: '6',
-        name: 'Bamboo Noodle House',
-        address: '89 Lotus Ave, River District',
-        open: 'Opens at 8:00 AM',
-        rating: '4.5',
-        distance: '3.2km',
-        time: '27 minutes',
-        image: require('../assets/loading.png'),
-        history: '27.05.2025',
-    },
-];
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useEffect, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback } from 'react';
 
 interface Restaurant {
-    id: string;
+    _id: string;
     name: string;
+    area: string;
+    type: 'cafe' | 'restaurant';
+    status: 'visible' | 'hidden';
+    image: string;
+    description: string;
     address: string;
+    latitude: number;
+    longitude: number;
+    createdDate: string;
     open: string;
-    rating: string;
-    distance: string;
-    time: string;
-    image: any;
+    rating: number;
+    reviewCount: number;
     history: string;
 }
 
-const groupByHistory = (data: Restaurant[]) => {
-    const grouped: { [key: string]: Restaurant[] } = {};
+const GetLocation = ({ navigation }: any) => {
+    const [historyData, setHistoryData] = useState<Restaurant[]>([]);
+    const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
-    data.forEach((item: Restaurant) => {
-        if (!grouped[item.history]) {
-            grouped[item.history] = [];
+    // Lấy user ID từ AsyncStorage
+    useEffect(() => {
+        const getCurrentUser = async () => {
+            try {
+                const userId = await AsyncStorage.getItem('userId');
+                setCurrentUserId(userId);
+            } catch (error) {
+            }
+        };
+        getCurrentUser();
+    }, []);
+
+    // Fetch history khi có userId
+    useEffect(() => {
+        if (currentUserId) {
+            const fetchHistory = async () => {
+                try {
+                    const key = `locationHistory_${currentUserId}`;
+
+                    const stored = await AsyncStorage.getItem(key);
+
+                    const parsed = stored ? JSON.parse(stored) : [];
+
+                    setHistoryData(parsed);
+                } catch (err) {
+                    console.error('❌ GetLocation - Lỗi khi load lịch sử:', err);
+                    setHistoryData([]);
+                }
+            };
+            fetchHistory();
+        } else {
+            console.log('⚠️ GetLocation - Chưa có userId, không fetch history');
         }
-        grouped[item.history].push(item);
-    });
+    }, [currentUserId]);
 
-    const sortedDates = Object.keys(grouped).sort((a, b) => {
-        return new Date(b).getTime() - new Date(a).getTime();
-    });
+    // UseFocusEffect để refresh khi quay lại screen
+    useFocusEffect(
+        useCallback(() => {
+            if (currentUserId) {
+                const fetchHistory = async () => {
+                    try {
+                        const key = `locationHistory_${currentUserId}`;
 
-    return { grouped, sortedDates };
-};
+                        const stored = await AsyncStorage.getItem(key);
+
+                        const parsed = stored ? JSON.parse(stored) : [];
+
+                        setHistoryData(parsed);
+                    } catch (err) {
+                        console.error('❌ GetLocation - Focus Effect - Lỗi khi load lịch sử:', err);
+                        setHistoryData([]);
+                    }
+                };
+                fetchHistory();
+            }
+        }, [currentUserId])
+    );
+
+    const groupByHistory = (data: Restaurant[]) => {
+        const grouped: { [key: string]: Restaurant[] } = {};
+        data.forEach((item) => {
+            if (!grouped[item.history]) grouped[item.history] = [];
+            grouped[item.history].push(item);
+        });
+
+        const sortedDates = Object.keys(grouped).sort((a, b) => {
+            return new Date(b).getTime() - new Date(a).getTime();
+        });
 
 
-const GetLocation = () => {
-    const { grouped, sortedDates } = groupByHistory(restaurants);
+        return { grouped, sortedDates };
+    };
+
+    const filteredHistory = historyData.filter((r) =>
+        r.name.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+
+
+    const { grouped, sortedDates } = groupByHistory(filteredHistory);
+
     return (
         <ScrollView style={styles.container}>
             <View style={styles.locationSearch}>
                 <View>
-                    <Text style={styles.locationTitle}>Location Request History</Text>
+                    <Text style={styles.locationTitle}>Lịch sử yêu cầu vị trí</Text>
                 </View>
                 <View style={styles.searchRow}>
                     <View style={styles.searchBox}>
                         <Ionicons name="search" size={20} color="#3971b8" />
-                        <TextInput placeholder="Search" style={styles.input} />
+                        <TextInput
+                            placeholder="Tìm kiếm"
+                            style={styles.input}
+                            value={searchQuery}
+                            onChangeText={(text) => {
+                                setSearchQuery(text);
+                            }}
+                        />
                     </View>
                     <TouchableOpacity style={styles.customIconButton}>
                         <Ionicons name="options-outline" size={22} color="#3971b8" />
                     </TouchableOpacity>
                 </View>
             </View>
+
             <View style={styles.content}>
-                {sortedDates.map((date) => (
-                    <View key={date}>
-                        <Text style={styles.sectionTitle}>🗒️ {date}</Text>
-                        {grouped[date].map((item) => (
-                            <View key={item.id} style={styles.restaurantCard}>
-                                <Image source={item.image} style={styles.restaurantImage} />
-                                <View style={styles.restaurantInfo}>
-                                    <Text style={styles.restaurantName}>{item.name}</Text>
-                                    <Text style={styles.restaurantDetail}>{item.address}</Text>
-                                    <Text style={styles.restaurantDetail}>{item.open}</Text>
-                                    <Text style={styles.restaurantDetail}>
-                                        ⭐ {item.rating} · 📍 {item.distance} · ⏱️ {item.time}
-                                    </Text>
-                                </View>
-                            </View>
-                        ))}
+                {sortedDates.length === 0 ? (
+                    <View style={{ padding: 20, alignItems: 'center' }}>
+                        <Text style={{ fontSize: 16, color: '#666' }}>
+                            {currentUserId ? 'Không có lịch sử location' : 'Đang tải...'}
+                        </Text>
                     </View>
-                ))}
+                ) : (
+                    sortedDates.map((date) => (
+                        <View key={date}>
+                            <Text style={styles.sectionTitle}>🗒️ {date}</Text>
+                            {grouped[date].map((item) => (
+                                <TouchableOpacity
+                                    key={item._id}
+                                    style={styles.restaurantCard}
+                                    onPress={() => navigation.navigate('Details', { restaurant: item })}
+                                >
+                                    <Image source={{ uri: item.image }} style={styles.restaurantImage} />
+                                    <View style={styles.restaurantInfo}>
+                                        <Text style={styles.restaurantName}>{item.name}</Text>
+                                        <Text style={styles.restaurantDetail}>{item.address}</Text>
+                                        <Text style={styles.restaurantDetail}>{item.open}</Text>
+                                        <Text style={styles.restaurantDetail}>
+                                            ⭐ {item.rating} · 📍{item.reviewCount}
+                                        </Text>
+                                    </View>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                    ))
+                )}
             </View>
         </ScrollView>
     );
@@ -211,7 +237,7 @@ const styles = StyleSheet.create({
     },
     input: {
         flex: 1,
-        color: '#a8b874',
+        color: '#3971b8',
     },
     searchRow: {
         flexDirection: 'row',

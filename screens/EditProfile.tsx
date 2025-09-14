@@ -8,56 +8,171 @@ import {
     SafeAreaView,
     ScrollView,
     TextInput,
-    Button,
     KeyboardAvoidingView,
     Platform,
+    Alert,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/FontAwesome';
 import * as ImagePicker from 'expo-image-picker';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { API_URL } from '@env';
 
 const EditProfileScreen = ({ navigation }: any) => {
-    const [avatar, setAvatar] = useState<string>('https://i.pinimg.com/736x/46/fb/04/46fb0420c8cdccd35f50b6395b5a76f2.jpg');
+    const [userId, setUserId] = useState('');
+    const [avatar, setAvatar] = useState('https://cdn-icons-png.flaticon.com/512/149/149071.png');
     const [profile, setProfile] = useState({
-        username: 'Amanda Jane',
-        email: 'amanda@gmail.com',
-        phone: '+ 65 2311 333',
-        dob: '20/05/1990',
-        address: '123 Royal Street, New York',
+        username: '',
+        email: '',
+        phone: '',
+        birthday: '',
+        placeDefault: '',
     });
     const [originalProfile, setOriginalProfile] = useState({ ...profile });
     const [hasChanges, setHasChanges] = useState(false);
+    const [errors, setErrors] = useState({
+        email: '',
+        phone: '',
+    });
+
+    const validateEmail = (email: string): boolean => {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        return emailRegex.test(email);
+    };
+
+    const validatePhone = (phone: string): boolean => {
+        const cleanPhone = phone.replace(/\s+/g, '');
+
+        const vietnamPhoneRegex = /^0\d{9}$/;
+
+        const vietnamPhoneWithCountryCode = /^\+84\d{9}$/;
+
+        return vietnamPhoneRegex.test(cleanPhone) || vietnamPhoneWithCountryCode.test(cleanPhone);
+    };
+
+    const validateForm = (): boolean => {
+        const newErrors = { email: '', phone: '' };
+        let isValid = true;
+
+        if (profile.email && !validateEmail(profile.email)) {
+            newErrors.email = 'Email không hợp lệ';
+            isValid = false;
+        }
+
+        if (profile.phone && !validatePhone(profile.phone)) {
+            newErrors.phone = 'Số điện thoại phải bắt đầu bằng 0 và có 10 chữ số, hoặc +84 và 9 chữ số';
+            isValid = false;
+        }
+
+        setErrors(newErrors);
+        return isValid;
+    };
 
     useEffect(() => {
-        checkIfChanged();
-    }, [profile]);
+        const fetchProfile = async () => {
+            const id = await AsyncStorage.getItem('userId');
+            if (!id) return;
+            setUserId(id);
 
-    const checkIfChanged = () => {
+            try {
+                const res = await fetch(`${API_URL}/api/user/get-profile/${id}`);
+                const data = await res.json();
+
+                if (res.ok) {
+                    const { username, email, phone, birthday, placeDefault, avatar } = data;
+                    const newProfile = {
+                        username,
+                        email,
+                        phone,
+                        birthday: birthday || '',
+                        placeDefault: placeDefault || '',
+                    };
+                    setProfile(newProfile);
+                    setOriginalProfile(newProfile);
+                    if (avatar) setAvatar(avatar);
+                } else {
+                    Alert.alert('Lỗi', data.message || 'Không thể lấy dữ liệu người dùng');
+                }
+            } catch (err) {
+                console.error('Fetch profile error:', err);
+            }
+        };
+
+        fetchProfile();
+    }, []);
+
+    useEffect(() => {
         setHasChanges(JSON.stringify(profile) !== JSON.stringify(originalProfile));
-    };
+        if (errors.email || errors.phone) {
+            validateForm();
+        }
+    }, [profile]);
 
     const pickImage = async () => {
         const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (status !== 'granted') {
-            alert('Permission to access media library is required!');
+            alert('Permission denied');
             return;
         }
 
         const result = await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ImagePicker.MediaTypeOptions.Images,
-            quality: 1,
             allowsEditing: true,
+            quality: 1,
         });
 
         if (!result.canceled && result.assets.length > 0) {
             setAvatar(result.assets[0].uri);
+            setHasChanges(true);
         }
     };
 
-    const handleSave = () => {
-        setOriginalProfile({ ...profile });
-        setHasChanges(false);
-        alert('Profile updated!');
+    const handleSave = async () => {
+        if (!validateForm()) {
+            Alert.alert('Lỗi', 'Vui lòng kiểm tra lại thông tin đã nhập');
+            return;
+        }
+
+        try {
+            const response = await fetch(`${API_URL}/api/user/update-profile/${userId}`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    ...profile,
+                    avatar,
+                    placeDefault: profile.placeDefault,
+                }),
+            });
+
+            const data = await response.json();
+            if (!response.ok) {
+                Alert.alert('Lỗi', data.message || 'Cập nhật thất bại');
+                return;
+            }
+
+            Alert.alert('Thành công', 'Thông tin đã được cập nhật');
+            setOriginalProfile({ ...profile });
+            setHasChanges(false);
+            setErrors({ email: '', phone: '' });
+        } catch (err) {
+            console.error('Update error:', err);
+            Alert.alert('Lỗi', 'Không thể cập nhật');
+        }
     };
+
+    const ProfileInput = ({ label, value, onChange, error }: any) => (
+        <View style={styles.inputContainer}>
+            <Text style={styles.label}>{label}</Text>
+            <TextInput
+                style={[styles.input, error && styles.inputError]}
+                value={value}
+                onChangeText={onChange}
+                placeholder={`Nhập ${label.toLowerCase()}`}
+            />
+            {error && <Text style={styles.errorText}>{error}</Text>}
+        </View>
+    );
 
     return (
         <SafeAreaView style={styles.container}>
@@ -75,7 +190,7 @@ const EditProfileScreen = ({ navigation }: any) => {
                         />
                     </View>
                     <View style={{ width: '100%', alignItems: 'flex-start' }}>
-                        <TouchableOpacity style={styles.backButton} onPress={() => navigation.navigate('Main', { screen: 'Profile' })}>
+                        <TouchableOpacity style={styles.backButton} onPress={() => navigation.navigate('CustomerTabs', { screen: 'Profile' })}>
                             <Icon name="chevron-left" size={16} color="#3971b8" />
                         </TouchableOpacity>
                     </View>
@@ -91,29 +206,31 @@ const EditProfileScreen = ({ navigation }: any) => {
 
                     <View style={styles.infoContainer}>
                         <ProfileInput
-                            label="Username"
+                            label="Tên tài khoản"
                             value={profile.username}
-                            onChange={(text) => setProfile({ ...profile, username: text })}
+                            onChange={(text: any) => setProfile({ ...profile, username: text })}
                         />
                         <ProfileInput
                             label="Email"
                             value={profile.email}
-                            onChange={(text) => setProfile({ ...profile, email: text })}
+                            onChange={(text: any) => setProfile({ ...profile, email: text })}
+                            error={errors.email}
                         />
                         <ProfileInput
-                            label="Phone"
+                            label="Số điện thoại"
                             value={profile.phone}
-                            onChange={(text) => setProfile({ ...profile, phone: text })}
+                            onChange={(text: any) => setProfile({ ...profile, phone: text })}
+                            error={errors.phone}
                         />
                         <ProfileInput
-                            label="Date of birth"
-                            value={profile.dob}
-                            onChange={(text) => setProfile({ ...profile, dob: text })}
+                            label="Ngày sinh"
+                            value={profile.birthday}
+                            onChange={(text: any) => setProfile({ ...profile, birthday: text })}
                         />
                         <ProfileInput
-                            label="Address"
-                            value={profile.address}
-                            onChange={(text) => setProfile({ ...profile, address: text })}
+                            label="Địa chỉ"
+                            value={profile.placeDefault}
+                            onChange={(text: any) => setProfile({ ...profile, placeDefault: text })}
                         />
                     </View>
 
@@ -123,7 +240,6 @@ const EditProfileScreen = ({ navigation }: any) => {
                                 <Text style={styles.fullButtonText}>Save</Text>
                             </TouchableOpacity>
                         </View>
-
                     )}
                 </ScrollView>
             </KeyboardAvoidingView>
@@ -185,6 +301,7 @@ const styles = StyleSheet.create({
         position: 'relative',
         marginBottom: 20,
         marginTop: 10,
+
     },
     avatar: {
         width: 100,
@@ -249,6 +366,18 @@ const styles = StyleSheet.create({
         backgroundColor: '#f8eba8',
         padding: 14,
         borderRadius: 25,
+    },
+
+    inputContainer: {
+        marginBottom: 15,
+    },
+    inputError: {
+        borderColor: '#ff4444',
+    },
+    errorText: {
+        color: '#ff4444',
+        fontSize: 12,
+        marginTop: 4,
     },
 });
 

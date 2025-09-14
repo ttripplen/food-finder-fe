@@ -1,76 +1,118 @@
 import React, { useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Image } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  Image,
+  Alert,
+  ScrollView,
+} from "react-native";
+import { API_URL } from "@env";
 
 const RegisterScreen = ({ navigation }: any) => {
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [username, setName] = useState("");
+  const [placeDefault, setPlaceDefault] = useState("");
   const [password, setPassword] = useState("");
-  const [address, setAddress] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const handleRegister = async () => {
+    if (
+      !email.trim() ||
+      !phone.trim() ||
+      !username.trim() ||
+      !placeDefault.trim() ||
+      !password ||
+      !confirmPassword
+    ) {
+      Alert.alert("Lỗi", "Vui lòng nhập đầy đủ tất cả các trường");
+      return;
+    }
+
     if (password !== confirmPassword) {
-      alert("Passwords do not match!");
+      Alert.alert("Lỗi", "Mật khẩu không khớp");
       return;
     }
 
     const newUser = {
+      email,
+      phone,
       username,
+      placeDefault,
       password,
-      location: [],
     };
 
     try {
-      const response = await fetch("https://669260ab346eeafcf46cb7b2.mockapi.io/loginData", {
+      const response = await fetch(`${API_URL}/api/auth/register`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newUser),
       });
 
+      const data = await response.json();
       if (!response.ok) {
-        throw new Error("Failed to register");
+        Alert.alert("Lỗi", data.message || "Đăng ký thất bại");
+        return;
       }
 
-      alert("Registration successful!");
+      Alert.alert("Thành công", "Đăng ký thành công!");
       navigation.navigate("Login");
     } catch (error) {
-      console.error("Registration error:", error);
-      alert("Failed to register. Please try again.");
+      console.error("❌ [APP] Lỗi khi gọi API:", error);
+      Alert.alert("Lỗi", "Đăng ký thất bại. Vui lòng thử lại.");
     }
   };
 
   return (
-    <View style={styles.container}>
+    <ScrollView contentContainerStyle={styles.container}>
       <Image source={require("../assets/registers.jpg")} style={styles.image} />
 
       <View style={styles.registerBox}>
         <Text style={styles.title}>Let's get started!</Text>
+
         <TextInput
           style={styles.input}
-          placeholder="Username"
-          value={username}
-          onChangeText={setUsername}
+          placeholder="Email"
+          value={email}
+          onChangeText={setEmail}
           placeholderTextColor="#999"
-          autoCapitalize="none"
+          keyboardType="email-address"
         />
 
         <TextInput
           style={styles.input}
-          placeholder="Address "
-          value={address}
-          onChangeText={setAddress}
+          placeholder="Phone"
+          value={phone}
+          onChangeText={setPhone}
           placeholderTextColor="#999"
-          autoCapitalize="none"
+          keyboardType="phone-pad"
+        />
+
+        <TextInput
+          style={styles.input}
+          placeholder="Full Name"
+          value={username}
+          onChangeText={setName}
+          placeholderTextColor="#999"
+        />
+
+        <TextInput
+          style={styles.input}
+          placeholder="Address"
+          value={placeDefault}
+          onChangeText={setPlaceDefault}
+          placeholderTextColor="#999"
         />
 
         <TextInput
           style={styles.input}
           placeholder="Password"
           value={password}
-          placeholderTextColor="#999"
           onChangeText={setPassword}
+          placeholderTextColor="#999"
           secureTextEntry
         />
 
@@ -78,8 +120,8 @@ const RegisterScreen = ({ navigation }: any) => {
           style={styles.input}
           placeholder="Confirm Password"
           value={confirmPassword}
-          placeholderTextColor="#999"
           onChangeText={setConfirmPassword}
+          placeholderTextColor="#999"
           secureTextEntry
         />
 
@@ -91,7 +133,7 @@ const RegisterScreen = ({ navigation }: any) => {
           <Text style={styles.switchText}>Already have an account? Login now!</Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </ScrollView>
   );
 };
 

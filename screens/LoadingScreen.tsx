@@ -1,128 +1,62 @@
-// import React, { useEffect } from 'react';
-// import {
-//   View,
-//   Text,
-//   StyleSheet,
-//   ActivityIndicator,
-//   Alert,
-//   Platform,
-// } from 'react-native';
-// import Geolocation from 'react-native-geolocation-service';
-// import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
-// import { StackNavigationProp } from '@react-navigation/stack';
-// import { useNavigation } from '@react-navigation/native';
-
-// type RootStackParamList = {
-//   SplashScreen: undefined;
-//   HomeScreen: {
-//     location: {
-//       latitude: number;
-//       longitude: number;
-//     };
-//     restaurants: any[];
-//   };
-// };
-
-// type NavigationProp = StackNavigationProp<RootStackParamList, 'SplashScreen'>;
-
-// const SplashScreen: React.FC = () => {
-//   const navigation = useNavigation<NavigationProp>();
-
-//   useEffect(() => {
-//     const requestLocationPermission = async () => {
-//       try {
-//         const permissionStatus = await request(
-//           Platform.OS === 'ios'
-//             ? PERMISSIONS.IOS.LOCATION_WHEN_IN_USE
-//             : PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION
-//         );
-
-//         if (permissionStatus === RESULTS.GRANTED) {
-//           Geolocation.getCurrentPosition(
-//             async position => {
-//               const { latitude, longitude } = position.coords;
-//               console.log('📍 Toạ độ:', latitude, longitude);
-
-//               // Gọi API mock (ở đây giả lập bằng một URL mẫu)
-//               const response = await fetch(
-//                 `https://your-api.com/restaurants?lat=${latitude}&lng=${longitude}`
-//               );
-//               const data = await response.json();
-
-//               // Điều hướng sang HomeScreen với dữ liệu
-//               navigation.replace('HomeScreen', {
-//                 location: { latitude, longitude },
-//                 restaurants: data,
-//               });
-//             },
-//             error => {
-//               console.error(error);
-//               Alert.alert('Lỗi', 'Không thể lấy vị trí người dùng.');
-//             },
-//             {
-//               enableHighAccuracy: true,
-//               timeout: 15000,
-//               maximumAge: 10000,
-//             }
-//           );
-//         } else {
-//           Alert.alert('Yêu cầu quyền', 'Vui lòng cấp quyền truy cập vị trí.');
-//         }
-//       } catch (error) {
-//         console.error(error);
-//         Alert.alert('Lỗi', 'Có lỗi xảy ra khi lấy vị trí.');
-//       }
-//     };
-
-//     requestLocationPermission();
-//   }, []);
-
-//   return (
-//     <View style={styles.container}>
-//       <Text style={styles.text}>Đang tải dữ liệu và vị trí...</Text>
-//       <ActivityIndicator size="large" color="#007AFF" />
-//     </View>
-//   );
-// };
-
-// export default SplashScreen;
-
-// const styles = StyleSheet.create({
-//   container: {
-//     flex: 1,
-//     justifyContent: 'center',
-//     alignItems: 'center'
-//   },
-//   text: {
-//     fontSize: 16,
-//     marginBottom: 20
-//   }
-// });
-
-
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet, ActivityIndicator, Image } from "react-native";
-import { StackNavigationProp } from "@react-navigation/stack";
-import { useNavigation } from "@react-navigation/native";
+import * as Location from 'expo-location';
 
-type RootStackParamList = {
-    Loading: undefined;
-    Login: undefined;
-    Main: undefined;
-};
-
-type LoadingScreenNavigationProp = StackNavigationProp<RootStackParamList, "Loading">;
-
-const LoadingScreen: React.FC = () => {
-    const navigation = useNavigation<LoadingScreenNavigationProp>();
+const LoadingScreen = ({ navigation }: any) => {
+    const [location, setLocation] = useState<Location.LocationObjectCoords | null>(null);
+    const [address, setAddress] = useState<string>("");
+    const [loading, setLoading] = useState<boolean>(true);
 
     useEffect(() => {
-        const timer = setTimeout(() => {
-            navigation.replace("Main");
-        }, 10000);
+        const fetchLocation = async () => {
+            const { status } = await Location.requestForegroundPermissionsAsync();
+            if (status !== 'granted') {
+                alert('Location access permission is required');
+                setLoading(false);
+                return;
+            }
 
-        return () => clearTimeout(timer);
-    }, [navigation]);
+            try {
+                const loc = await Location.getCurrentPositionAsync({});
+                setLocation(loc.coords);
+
+                try {
+                    const [place] = await Promise.race([
+                        Location.reverseGeocodeAsync(loc.coords),
+                        new Promise((_, reject) =>
+                            setTimeout(() => reject(new Error("Reverse geocode timeout")), 5000)
+                        ),
+                    ]) as Location.LocationGeocodedLocation[];
+
+                    // if (place) {
+                    //     const formatted = [place.name, place.street, place.city || place.subregion]
+                    //         .filter(Boolean)
+                    //         .join(', ');
+                    //     setAddress(formatted);
+                    // } else {
+                    //     setAddress("Unable to determine address");
+                    // }
+
+                } catch (geoError) {
+                    // console.warn("Reverse geocode failed:", geoError.message);
+                    setAddress("Failed to reverse geocode");
+                }
+
+                setTimeout(() => {
+                    navigation.replace('Main', { location: loc.coords, address });
+                }, 3000);
+
+            } catch (error) {
+                console.error("Error fetching location:", error);
+                setAddress("Failed to get location");
+            }
+
+            setLoading(false);
+        };
+
+        fetchLocation();
+    }, []);
+
 
     return (
         <View style={styles.container}>
@@ -132,15 +66,20 @@ const LoadingScreen: React.FC = () => {
                 resizeMode="cover"
             />
             <View style={styles.card}>
-
                 <Text style={styles.title}>Please wait...</Text>
                 <Text style={styles.subtitle}>
                     The system is determining your current location to display relevant places.
                 </Text>
                 <View style={styles.transparentBox}>
-                    <Text style={styles.boxText}>13/1 đường số 20, Hiệp Bình Chánh, Thủ Đức</Text>
+                    <Text style={styles.boxText}>
+                        {address
+                            ? `${address}`
+                            : location
+                                ? `Latitude: ${location.latitude}\nLongitude: ${location.longitude}`
+                                : 'Determining location...'}
+                    </Text>
                 </View>
-                <ActivityIndicator size="large" color="#316fb6" style={styles.loader} />
+                {loading && <ActivityIndicator size="large" color="#316fb6" style={styles.loader} />}
             </View>
         </View>
     );

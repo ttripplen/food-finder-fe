@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
     View,
     Text,
@@ -7,41 +7,183 @@ import {
     TouchableOpacity,
     SafeAreaView,
     ScrollView,
+    Share,
+    Alert,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { RouteProp, useNavigation } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/FontAwesome';
 import { StackNavigationProp } from '@react-navigation/stack';
+import { useRoute } from '@react-navigation/native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Clipboard from 'expo-clipboard';
+import * as Linking from 'expo-linking';
 
-type RootStackParamList = {
-    Loading: undefined;
+export type RootStackParamList = {
     Login: undefined;
-    Main: undefined;
-    Review: undefined;
+    Register: undefined;
+    Home: undefined;
+    Loading: undefined;
+    CustomerTabs: { screen: string };
+    AdminTabs: undefined;
+    Review: { restaurantId: string; restaurant: any };
+    Feedback: {
+        restaurantId: string;
+        restaurantName: string;
+        restaurantImage: string;
+    };
+    Edit: undefined;
+    Details: { restaurant: any };
+    Booking: { restaurant: any };
 };
 
 type ReviewScreenNavigationProp = StackNavigationProp<RootStackParamList, "Review">;
+type HomeScreenNavigationProp = StackNavigationProp<RootStackParamList, "Home">;
+type DetailsRouteProp = RouteProp<RootStackParamList, 'Details'>;
+type BookingScreenNavigationProp = StackNavigationProp<RootStackParamList, "Booking">;
 
-const DetailsScreen: React.FC = () => {
-    const navigation = useNavigation<ReviewScreenNavigationProp>();
+const DetailsScreen: React.FC = ({ navigation }: any) => {
+    const navigationReview = useNavigation<ReviewScreenNavigationProp>();
+    const navigationHome = useNavigation<HomeScreenNavigationProp>();
+    const navigationBooking = useNavigation<BookingScreenNavigationProp>();
     const [bookmarked, setBookmarked] = useState(false);
+    const route = useRoute<DetailsRouteProp>();
+    const { restaurant } = route.params as { restaurant: any };
 
-    const toggleBookmark = () => {
-        setBookmarked(prev => !prev);
+    const toggleBookmark = async () => {
+        try {
+            // Get userId first
+            const userId = await AsyncStorage.getItem('userId');
+            if (!userId) {
+                return;
+            }
+
+            // Use user-specific key
+            const key = `savedPlaces_${userId}`;
+            const saved = await AsyncStorage.getItem(key);
+            let savedPlaces = saved ? JSON.parse(saved) : [];
+
+            const exists = savedPlaces.some((r: any) => r._id === restaurant._id);
+
+            if (exists) {
+                savedPlaces = savedPlaces.filter((r: any) => r._id !== restaurant._id);
+                await AsyncStorage.setItem(key, JSON.stringify(savedPlaces));
+                setBookmarked(false);
+            } else {
+                savedPlaces.push(restaurant);
+                await AsyncStorage.setItem(key, JSON.stringify(savedPlaces));
+                setBookmarked(true);
+            }
+        } catch (error) {
+            console.error('❌ Lỗi toggle bookmark:', error);
+        }
     };
+
+    useEffect(() => {
+        const checkIfBookmarked = async () => {
+            try {
+                // Get userId first
+                const userId = await AsyncStorage.getItem('userId');
+                if (!userId) {
+                    return;
+                }
+
+                // Use user-specific key
+                const key = `savedPlaces_${userId}`;
+                const saved = await AsyncStorage.getItem(key);
+                const savedPlaces = saved ? JSON.parse(saved) : [];
+                const exists = savedPlaces.some((r: any) => r._id === restaurant._id);
+                setBookmarked(exists);
+            } catch (err) {
+                console.error('❌ Lỗi kiểm tra bookmark:', err);
+            }
+        };
+
+        checkIfBookmarked();
+    }, []);
+
+    const handleGetLocation = async () => {
+        const address = restaurant.address;
+        const timestamp = new Date();
+        const formattedDate = timestamp.toLocaleDateString('en-GB');
+
+        try {
+            await Clipboard.setStringAsync(address);
+
+            const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+            await Linking.openURL(url);
+
+            // Get userId first
+            const userId = await AsyncStorage.getItem('userId');
+            if (!userId) {
+                return;
+            }
+
+            const key = `locationHistory_${userId}`;
+            const stored = await AsyncStorage.getItem(key);
+            let history = stored ? JSON.parse(stored) : [];
+
+            const newItem = {
+                id: restaurant._id || restaurant.id,
+                name: restaurant.name,
+                area: restaurant.area,
+                type: restaurant.type,
+                status: restaurant.status,
+                image: restaurant.image,
+                description: restaurant.description,
+                address: restaurant.address,
+                latitude: restaurant.latitude,
+                longitude: restaurant.longitude,
+                createdDate: restaurant.createdDate,
+                open: restaurant.open,
+                rating: restaurant.rating,
+                reviewCount: restaurant.reviewCount,
+                history: formattedDate,
+            };
+
+            history.push(newItem);
+            await AsyncStorage.setItem(key, JSON.stringify(history));
+        } catch (err) {
+            console.error('❌ Lỗi handleGetLocation:', err);
+        }
+    };
+    const handleShare = async () => {
+        try {
+            const result = await Share.share({
+                message: `Tôi muốn chia sẻ nhà hàng ${restaurant.name} - ${restaurant.address}`,
+                title: restaurant.name,
+                url: restaurant.website || '' 
+            });
+        } catch (error) {
+            console.log('Lỗi khi chia sẻ:', error);
+        }
+    };
+    const handleCall = (phone: any) => {
+        if (phone) {
+            Alert.alert(
+                'Gọi điện',
+                `Bạn có muốn gọi đến ${phone}?`,
+                [
+                    { text: 'Hủy', style: 'cancel' },
+                    { text: 'Gọi', onPress: () => Linking.openURL(`tel:${phone}`) }
+                ]
+            );
+        } else {
+            Alert.alert('Thông báo', 'Không có số điện thoại');
+        }
+    };
+
+
     return (
         <SafeAreaView style={styles.container}>
-            {/* Image Section */}
             <View style={styles.imageContainer}>
-                <Image
-                    source={require('../assets/loading.png')}
-                    style={styles.image}
-                />
-                <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+                {restaurant?.image && (
+                    <Image source={{ uri: restaurant.image }} style={styles.image} />
+                )}
+                <TouchableOpacity style={styles.backButton} onPress={() => navigationHome.navigate('CustomerTabs', { screen: 'Home' })}>
                     <Icon name="chevron-left" size={14} color="#f8eba8" />
                 </TouchableOpacity>
             </View>
 
-            {/* Card Content Section */}
             <View style={styles.card}>
                 <TouchableOpacity style={styles.saveButton} onPress={toggleBookmark}>
                     <Icon
@@ -50,42 +192,51 @@ const DetailsScreen: React.FC = () => {
                         color="#f8eba8"
                     />
                 </TouchableOpacity>
-                <Text style={styles.title}>Santorini Island</Text>
+                <Text style={styles.title}>{restaurant.name}</Text>
                 <View style={styles.infoRow}>
                     <Icon name="map-marker" size={16} color="#777" />
-                    <Text style={styles.address}>Santorini, Greece</Text>
-                </View>
-
-                <View style={styles.infoRow}>
-                    <Icon name="car" size={12} color="#777" />
-                    <Text style={styles.infoText}>20 min</Text>
+                    <Text style={styles.address}>{restaurant.address}</Text>
                 </View>
 
                 <View style={styles.infoRow}>
                     <Icon name="clock-o" size={16} color="#777" />
-                    <Text style={styles.infoText}>Open: 9:00 AM - 8:00 PM</Text>
+                    <Text style={styles.infoText}>Open: {restaurant.open}</Text>
                 </View>
 
 
                 <View style={styles.ratingRow}>
-                    <Icon name="star" size={16} color="#e6c44f" />
-                    <Icon name="star" size={16} color="#e6c44f" />
-                    <Icon name="star" size={16} color="#e6c44f" />
-                    <Icon name="star" size={16} color="#e6c44f" />
-                    <Icon name="star" size={16} color="#e6c44f" />
-                    <Text style={styles.ratingText}>5.0</Text>
+                    {[...Array(5)].map((_, i) => (
+                        <Icon
+                            key={i}
+                            name="star"
+                            size={16}
+                            color={i < restaurant.rating ? '#e6c44f' : '#ccc'}
+                        />
+                    ))}
+                    <Text style={styles.ratingText}>{restaurant.rating}</Text>
                 </View>
 
                 <View style={styles.callShareRow}>
-                    <TouchableOpacity style={styles.actionButton}>
+                    <TouchableOpacity
+                        style={styles.actionButton}
+                        onPress={() => handleCall(restaurant.phone)}
+                    >
                         <Icon name="phone" size={16} color="#a8b874" />
                         <Text style={styles.actionText}>Call</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.actionButton}>
+                    <TouchableOpacity
+                        style={styles.actionButton}
+                        onPress={() => handleShare()}
+                    >
                         <Icon name="share-alt" size={16} color="#a8b874" />
                         <Text style={styles.actionText}>Share</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.actionButton}>
+                    <TouchableOpacity style={styles.actionButton}
+                        onPress={() => navigation.navigate('Feedback', {
+                            restaurantId: restaurant._id,
+                            restaurantName: restaurant.name,
+                            restaurantImage: restaurant.image,
+                        })}>
                         <Icon name="pencil" size={16} color="#a8b874" />
                         <Text style={styles.actionText}>Feedback</Text>
                     </TouchableOpacity>
@@ -93,19 +244,35 @@ const DetailsScreen: React.FC = () => {
 
                 <Text style={styles.sectionTitle}>Description</Text>
                 <Text style={styles.description}>
-                    Lorem ipsum dolor sit amet, consectetur adipiscing elit. Donec ut at vitae, lacus,
-                    sit imperdiet risus. Sit pulvinar dignissim egestas iaculis commodo sollicitudin vitae at tellus.
+                    {restaurant.description}
                 </Text>
 
                 <View style={styles.buttonRow}>
                     <TouchableOpacity
                         style={styles.reviewButton}
-                        onPress={() => navigation.replace('Review')}
+                        onPress={() =>
+                            navigationReview.navigate('Review', {
+                                restaurantId: restaurant._id,
+                                restaurant: restaurant,
+                            })
+                        }
                     >
                         <Text style={styles.reviewText}>Reviews</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.locationButton}>
+
+
+                    <TouchableOpacity style={styles.locationButton} onPress={handleGetLocation}>
                         <Text style={styles.locationText}>Get Location</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={styles.bookingButton}
+                        onPress={() =>
+                            navigationBooking.navigate('Booking', {
+                                restaurant: restaurant,
+                            })
+                        }
+                    >
+                        <Text style={styles.bookingText}>Booking</Text>
                     </TouchableOpacity>
                 </View>
             </View>
@@ -240,33 +407,45 @@ const styles = StyleSheet.create({
     description: {
         color: '#555',
     },
-    buttonRow: {
-        flexDirection: 'row',
-        marginTop: 20,
-        justifyContent: 'space-between',
-    },
-    reviewButton: {
-        flex: 3,
-        backgroundColor: '#a8b874',
-        padding: 12,
-        borderRadius: 8,
-        marginRight: 10,
-        alignItems: 'center',
-    },
     reviewText: {
         fontWeight: 'bold',
         color: '#fbfcee',
     },
-    locationButton: {
-        flex: 7,
-        backgroundColor: '#3971b8',
-        padding: 12,
-        borderRadius: 8,
-        alignItems: 'center',
-    },
     locationText: {
         fontWeight: 'bold',
         color: '#fbfcee',
+    },
+    bookingText: {
+        color: '#3971b8',
+        fontSize: 14,
+        fontWeight: '600',
+    },
+    buttonRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        gap: 10, // Nếu bạn muốn có khoảng cách giữa các nút (React Native >= 0.71)
+        marginTop: 16,
+    },
+    reviewButton: {
+        flex: 1,
+        backgroundColor: '#a8b874',
+        padding: 12,
+        alignItems: 'center',
+        borderRadius: 8,
+    },
+    locationButton: {
+        flex: 1,
+        backgroundColor: '#3971b8',
+        padding: 12,
+        alignItems: 'center',
+        borderRadius: 8,
+    },
+    bookingButton: {
+        flex: 1,
+        backgroundColor: '#f8eba8',
+        padding: 12,
+        alignItems: 'center',
+        borderRadius: 8,
     },
 });
 

@@ -5,17 +5,23 @@ import {
     StyleSheet,
     TouchableOpacity,
     Switch,
-    Image
+    Image,
+    Alert
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ScrollView } from "react-native-gesture-handler";
+import { API_URL } from "@env";
 
 const ProfileScreen = ({ navigation }: any) => {
     const [pushNotifications, setPushNotifications] = useState(true);
     const [followRequest, setFollowRequest] = useState(true);
     const [promotions, setPromotions] = useState(false);
-    const [username, setUsername] = useState("");
+    const [user, setUser] = useState({
+        avatar: 'https://cdn-icons-png.flaticon.com/512/149/149071.png',
+        username: '',
+        placeDefault: '',
+    });
 
     const handleLogout = () => {
         alert("You have logged out!");
@@ -23,50 +29,66 @@ const ProfileScreen = ({ navigation }: any) => {
     };
 
     useEffect(() => {
-        const getUsername = async () => {
-            const storedUsername = await AsyncStorage.getItem("currentUser");
-            if (storedUsername) {
-                setUsername(storedUsername);
+        const fetchUser = async () => {
+            const id = await AsyncStorage.getItem('userId');
+            if (!id) return;
+
+            try {
+                const res = await fetch(`${API_URL}/api/user/get-profile/${id}`);
+                const data = await res.json();
+
+                if (res.ok) {
+                    setUser({
+                        avatar: data.avatar || 'https://cdn-icons-png.flaticon.com/512/149/149071.png',
+                        username: data.username || '',
+                        placeDefault: data.placeDefault || '',
+                    });
+                } else {
+                    Alert.alert("Lỗi", data.message || "Không thể lấy dữ liệu người dùng");
+                }
+            } catch (err) {
+                console.error("Lỗi khi lấy dữ liệu người dùng:", err);
             }
         };
-        getUsername();
+
+        fetchUser();
     }, []);
 
     return (
         <View style={styles.container}>
             <View style={styles.inforBox}>
                 <Image
-                    source={require('../assets/loading.png')}
+                    source={{ uri: user.avatar }}
                     style={styles.avatar}
                 />
-                <Text style={styles.name}>Jenny Wilson</Text>
-                <Text style={styles.address}>Sr. UI/UX Designer</Text>
+                <Text style={styles.name}>{user.username}</Text>
+                <Text style={styles.address}>{user.placeDefault}</Text>
 
             </View>
             <ScrollView style={styles.content}>
                 <View style={styles.contain}>
-                    <Text style={styles.sectionTitle}>Account</Text>
+                    <Text style={styles.sectionTitle}>Tài khoản của bạn</Text>
                     <TouchableOpacity
                         style={styles.menuItem}
                         onPress={() => navigation.navigate('Edit')}
                     >
-                        <Text style={styles.menuText}>Edit profile</Text>
+                        <Text style={styles.menuText}>Chỉnh sửa hồ sơ</Text>
                         <Feather name="chevron-right" size={20} color="#aaa" />
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem}>
-                        <Text style={styles.menuText}>Change your password</Text>
+                    <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('ChangePassword')}>
+                        <Text style={styles.menuText}>Thay đổi mật khẩu</Text>
                         <Feather name="chevron-right" size={20} color="#aaa" />
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.menuItem}>
-                        <Text style={styles.menuText}>Connect social</Text>
+                    <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('AllReview')}>
+                        <Text style={styles.menuText}>Địa điểm đã đánh giá</Text>
                         <Feather name="chevron-right" size={20} color="#aaa" />
                     </TouchableOpacity>
 
                 </View>
                 <View style={styles.contain}>
-                    <Text style={styles.sectionTitle}>Notifications</Text>
+                    <Text style={styles.sectionTitle}>Thông báo</Text>
                     <View style={styles.switchContainer}>
-                        <Text style={styles.menuText}>Push notifications</Text>
+                        <Text style={styles.menuText}>Bật thông báo</Text>
                         <Switch
                             value={pushNotifications}
                             onValueChange={setPushNotifications}
@@ -75,14 +97,14 @@ const ProfileScreen = ({ navigation }: any) => {
                         />
                     </View>
                     <View style={styles.switchContainer}>
-                        <Text style={styles.menuText}>Follow request</Text>
+                        <Text style={styles.menuText}>Cho phép theo dõi</Text>
                         <Switch value={followRequest}
                             onValueChange={setFollowRequest}
                             trackColor={{ false: "#ccc", true: "#e3ecc8" }}
                             thumbColor={followRequest ? "#c8d69b" : "#fff"} />
                     </View>
                     <View style={styles.switchContainer}>
-                        <Text style={styles.menuText}>Promotions & Offers</Text>
+                        <Text style={styles.menuText}>Thông báo về ưu đãi</Text>
                         <Switch
                             value={promotions}
                             onValueChange={setPromotions}
@@ -93,7 +115,7 @@ const ProfileScreen = ({ navigation }: any) => {
                 </View>
                 <View style={styles.contain}>
                     <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-                        <Text style={styles.logoutText}>Logout</Text>
+                        <Text style={styles.logoutText}>Đăng xuất</Text>
                     </TouchableOpacity>
                 </View>
             </ScrollView>
